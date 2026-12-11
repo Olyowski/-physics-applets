@@ -24,6 +24,7 @@ button,select,input,textarea{font:inherit}
 button{min-height:44px;border-radius:8px;border:0;cursor:pointer;padding:0 16px;font-weight:600}
 button:disabled{opacity:.45;cursor:not-allowed}
 :focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+[hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -71,10 +72,20 @@ input[type=range]{width:100%;accent-color:var(--yel);height:28px}
 .note{font-size:13px;color:#8d98a3;margin:14px 0 0}
 @media(max-width:860px){.grid,.read{grid-template-columns:minmax(0,1fr)}.verdict{max-width:none;left:12px;top:auto;bottom:12px;right:12px}.go{max-width:none}}
 </style>
+<style>
+.nav{background:#0e1216;border-bottom:1px solid #2a3038;z-index:10}
+@media(min-width:900px){.nav{position:sticky;top:0}}
+.nav .in{max-width:1240px;margin:0 auto;display:flex;gap:6px;overflow-x:auto;padding:8px max(5vw,16px);scroll-snap-type:x mandatory}
+.nav button{flex:none;scroll-snap-align:start;background:transparent;color:#cfd6dd;min-height:40px;font-size:15px;padding:0 12px;border:1px solid transparent}
+.nav button:hover{border-color:#39424c}
+.nav button[aria-current=page]{background:var(--yel);color:#141414}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#3fc283;margin-left:6px;vertical-align:middle}
+</style>
+<nav class="nav" aria-label="Lab pages"><div class="in" id="nav"></div></nav>
 <section class="band sim" id="top">
 <div class="wrap">
-<h1>Density Altitude Flight Lab</h1>
-<p class="sub">Work through the stations below. Each one unlocks a single variable so you can see what it does to the air, the engine and the takeoff. Then put it all together in real flight situations.</p>
+<h1 id="simT">Density Altitude Flight Lab</h1>
+<p class="sub" id="simS">Play with every control and press Take off to see what happens. When you are ready, pick an activity below.</p>
 <div class="mode" id="mode"></div>
 <div class="grid">
   <div class="fig" id="fig"><canvas id="cv" aria-label="Side view of an airplane taking off down a runway toward 50-foot trees"></canvas>
@@ -146,9 +157,28 @@ td:first-child,th:first-child{text-align:left}
 .dact button{background:var(--card);border:1px solid var(--line);color:var(--ink);min-height:38px;font-size:14px}
 @media(max-width:760px){.data{grid-template-columns:minmax(0,1fr)}}
 </style>
-<section class="band">
+<style>
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.card{display:grid;gap:6px;text-align:left;align-content:start;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:16px;min-height:150px;font-weight:400}
+.card:hover{border-color:var(--sky)}
+.card .k{font-family:"Barlow Condensed";font-weight:700;font-size:15px;color:var(--sky)}
+.card .t{font-family:"Barlow Condensed";font-weight:700;font-size:24px;line-height:1.1}
+.card .g{color:var(--mut);font-size:15px}
+.home h2{font-size:clamp(30px,3.6vw,40px);line-height:1.05;margin:0 0 6px}
+.home>.act>p{color:var(--mut);margin:0 0 18px;max-width:70ch}
+.pager{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:28px;padding-top:16px;border-top:1px solid var(--line)}
+.pager button{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.pager button.nx{background:var(--sky);color:#fff;border-color:var(--sky)}
+</style>
+<section class="band home" id="home">
 <div class="act">
-  <div class="tabs" role="tablist" id="tabs"></div>
+  <h2>Choose an activity</h2>
+  <p>Play with the lab above as long as you like. When you're ready, work through the activities in order. Each one opens on its own page with the lab set up for you.</p>
+  <div class="cards" id="cards"></div>
+</div>
+</section>
+<section class="band" id="actSec">
+<div class="act">
   <div id="panels"></div>
 </div>
 </section>
@@ -167,9 +197,10 @@ td:first-child,th:first-child{text-align:left}
 .res .acts button{background:var(--yel);color:#141414}.res .acts .alt{background:#2d353e;color:#fff}
 #copied{color:#aab4be;font-size:14px;align-self:center}
 </style>
-<section class="band res">
+<section class="band res" id="resSec">
 <div class="in">
 <h2>Your results</h2>
+<p style="color:#aab4be;margin:0 0 14px">Fill in your name and session, check your progress, then copy your results to turn in. <button data-go="play" style="background:#2d353e;color:#fff;margin-left:6px">Back to the lab</button></p>
 <div class="who"><input id="nm" type="text" placeholder="Your name" aria-label="Your name"><select id="ses" aria-label="Session"><option value="">AM / PM</option><option>AM</option><option>PM</option></select></div>
 <div class="score" id="score">0 / 0</div>
 <div class="meter"><b id="meter" style="width:0"></b></div>
@@ -234,16 +265,22 @@ function syncInputs(){
   $('preset').disabled=MODE.kind==='station';$('L-p').classList.toggle('lk',MODE.kind==='station');
 }
 function renderMode(){
-  const m=$('mode');
+  const m=$('mode'),st=CUR&&CUR.st;
   if(MODE.kind==='station'){
-    const st=MODE.st;
-    m.innerHTML=`<span><b>${esc(st.tab)}:</b> ${esc(st.modeText)}</span><button id="freeBtn">Unlock everything</button>`;
-    $('rec').hidden=!st.rec;
+    m.innerHTML=`<span><b>Activity setup:</b> ${esc(MODE.st.modeText)}</span>${MODE.st.live===KEYS?'':'<button id="freeBtn">Unlock everything</button>'}`;
+    $('rec').hidden=!MODE.st.rec;
+  }else if(st&&st.set){
+    m.innerHTML=`<span><b>Controls unlocked.</b> The activity setup is off.</span><button id="lockBtn">Set up this activity again</button>`;
+    $('rec').hidden=true;
+  }else if(st){
+    m.innerHTML=`<span><b>Every control is unlocked.</b> Use the Load scenario buttons in each situation below, then press Take off.</span>`;
+    $('rec').hidden=true;
   }else{
-    m.innerHTML=`<span><b>Free explore:</b> every control is unlocked. Pick a station below to start a guided investigation.</span>`;
+    m.innerHTML=`<span><b>Free play:</b> every control is unlocked. Try a scenario, change things, and press Take off.</span>`;
     $('rec').hidden=true;
   }
   const f=$('freeBtn');if(f)f.addEventListener('click',()=>{MODE={kind:'free'};renderMode();syncInputs();update();});
+  const l=$('lockBtn');if(l)l.addEventListener('click',()=>startStation(st,false));
   updRec();
 }
 function update(){
@@ -347,7 +384,7 @@ const vIdx=sc=>({clear:0,trees:1,runway:2})[calc(sc).verdict];
 const YN=['Yes, it meets the rule','No, it does not meet the rule'];
 
 const STATIONS=[
- {id:'s1',tab:'1 · Elevation',title:'Station 1: Field elevation',live:['e'],isa:true,rec:'e',set:{e:0,a:29.92,h:0,r:6000},
+ {id:'s1',tab:'1 · Elevation',title:'Activity 1: Field elevation',live:['e'],isa:true,rec:'e',set:{e:0,a:29.92,h:0,r:6000},
   modeText:'only Field elevation moves. Altimeter is 29.92, the air is dry, and temperature stays at the standard value for each altitude.',
   goal:'Higher airports have less air above them. Here the day is perfectly standard, so the only thing changing is how high the airport sits.',
   xl:'Elevation (ft)',xf:v=>fmt(v),
@@ -359,7 +396,7 @@ const STATIONS=[
    {id:'s1q3',type:'num',unit:'%',p:'What percent of its sea-level engine power does the airplane have at 8,000 ft?',ans:()=>calc(sd(8000,29.92)).pwr*100,tol:a=>2},
    {id:'s1q4',type:'mc',p:'Look at your graph of ground roll. What shape is it?',ch:['It curves upward: each extra 1,000 ft costs more runway than the last','It is a straight line','It levels off at high altitude'],ans:()=>0,why:'Both lift and engine power drop together, so their effects multiply and the curve bends upward.'},
    {id:'s1c',type:'text',p:'Conclusion: explain how field elevation affects air density, engine power and takeoff distance. Use numbers from your data table.'}]},
- {id:'s2',tab:'2 · Pressure',title:'Station 2: Altimeter setting (weather pressure)',live:['a'],isa:true,rec:'a',set:{e:5000,h:0,r:6000},
+ {id:'s2',tab:'2 · Pressure',title:'Activity 2: Altimeter setting (weather pressure)',live:['a'],isa:true,rec:'a',set:{e:5000,h:0,r:6000},
   modeText:'only Altimeter setting moves. The airport is at 5,000 ft, the air is dry, and temperature stays standard.',
   goal:'The airport does not move, but weather systems push air pressure up and down. The altimeter setting tells you how much.',
   xl:'Altimeter (inHg)',xf:v=>(+v).toFixed(2),
@@ -370,7 +407,7 @@ const STATIONS=[
    {id:'s2q2',type:'num',unit:'ft',p:'Use your data: about how many feet does pressure altitude change for every 0.10 inHg?',ans:()=>100,tol:a=>10},
    {id:'s2q3',type:'mc',p:'The airplane is parked and the altimeter setting falls from 30.20 to 29.60. Which statement is true?',ch:['Pressure altitude went up 600 ft even though the airplane never moved','Pressure altitude went down 600 ft','Nothing changed because the field elevation is fixed'],ans:()=>0,why:'Pressure altitude = elevation + (29.92 − setting) × 1,000. A lower setting gives a higher pressure altitude.'},
    {id:'s2c',type:'text',p:'Conclusion: why does a pilot need the current altimeter setting before calculating takeoff performance?'}]},
- {id:'s3',tab:'3 · Temperature',title:'Station 3: Temperature',live:['t'],rec:'t',set:{e:5000,a:29.92,t:5,h:0,r:6000},
+ {id:'s3',tab:'3 · Temperature',title:'Activity 3: Temperature',live:['t'],rec:'t',set:{e:5000,a:29.92,t:5,h:0,r:6000},
   modeText:'only Temperature moves. The airport is at 5,000 ft, the altimeter is 29.92 and the air is dry.',
   goal:'Warm air expands, so the same space holds fewer molecules. This is the variable that changes most from morning to afternoon.',
   xl:'Temp (°C)',xf:v=>fmt(v,1),
@@ -382,7 +419,7 @@ const STATIONS=[
    {id:'s3q3',type:'num',unit:'ft per °C',p:'Use your data from 15 °C and 35 °C: about how many feet of density altitude does each 1 °C add?',ans:()=>(calc({e:5000,a:29.92,t:35,h:0}).DA-calc({e:5000,a:29.92,t:15,h:0}).DA)/20,tol:a=>a*0.15},
    {id:'s3q4',type:'mc',p:'A technician reads 40 °F but enters it into the chart as 40 °C. The chart predicts a takeoff that is:',ch:['Longer than the real one, so the error is on the safe side','Shorter than the real one, so the error is dangerous','The same, because units only change the label'],ans:()=>0,why:'40 °C is much hotter than 40 °F, so the chart assumes thinner air than there really is. The opposite mistake (40 °C entered as 40 °F) is the dangerous one.'},
    {id:'s3c',type:'text',p:'Conclusion: explain why pilots at high airports often fly early in the morning. Use your temperature data.'}]},
- {id:'s4',tab:'4 · Humidity',title:'Station 4: Humidity',live:['h'],rec:'h',set:{e:0,a:29.92,t:32,h:0,r:6000},
+ {id:'s4',tab:'4 · Humidity',title:'Activity 4: Humidity',live:['h'],rec:'h',set:{e:0,a:29.92,t:32,h:0,r:6000},
   modeText:'only Relative humidity moves. A hot 32 °C day at a sea-level airport with a 29.92 altimeter.',
   goal:'Water vapor molecules are lighter than the nitrogen and oxygen they replace, and they do not burn. The FAA formula ignores humidity, so in this station watch the Exact density altitude readout, which is calculated from the real air density. The FAA\'s advice for humid days is to add 10% to the takeoff distance.',
   xl:'Humidity (%)',xf:v=>fmt(v),
@@ -395,8 +432,8 @@ const STATIONS=[
    {id:'s4q5',type:'mc',p:'Does the FAA formula (PA + 120 × temperature difference) change when you move the humidity slider?',ch:['No, it only uses pressure altitude and temperature','Yes, it rises with humidity','Yes, it falls with humidity'],ans:()=>0,why:'The FAA formula and chart leave humidity out. That is why the FAA adds a separate rule of thumb: add 10% to takeoff distance when humidity is high.'},
    {id:'s4q4',type:'num',unit:'°C',p:'Set humidity to 50%. What is the dew point?',ans:()=>calc({e:0,a:29.92,t:32,h:50}).td,tol:a=>0.6},
    {id:'s4c',type:'text',p:'Conclusion: compare the size of the humidity effect with what you saw for temperature. Why do flight manuals still include humidity corrections?'}]},
- {id:'s5',tab:'5 · Compare',title:'Station 5: Which variable matters most?',live:KEYS,rec:null,set:{...BASE},
-  modeText:'everything is unlocked. Use the Load buttons to make one change at a time from the baseline.',
+ {id:'s5',tab:'5 · Compare',title:'Activity 5: Which variable matters most?',live:KEYS,rec:null,set:{...BASE},
+  modeText:'everything is unlocked. use the Load scenario buttons below to make one change at a time from the baseline.',
   goal:'Start from a baseline day (5,000 ft, 29.92 inHg, 15 °C, 30% humidity), make one realistic change at a time, and compare the effects. Use the Exact density altitude readout here so humidity gets a fair test.',
   items:[
    {id:'s5q1',type:'num',unit:'ft',sc:BASE,p:'Baseline: what is the exact density altitude?',ans:()=>calc(BASE).DAx,tol:a=>100},
@@ -406,7 +443,7 @@ const STATIONS=[
    {id:'s5q5',type:'mc',p:'Which change raised density altitude the most?',ch:['+1,000 ft elevation','+10 °C temperature','+40% humidity'],ans:()=>{const b=calc(BASE).DAx,d=[calc({...BASE,e:6000}).DAx-b,calc({...BASE,t:25}).DAx-b,calc({...BASE,h:70}).DAx-b];return d.indexOf(Math.max(...d));},why:'Compare the three changes against the baseline.'},
    {id:'s5q6',type:'mc',p:'Which change had the smallest effect?',ch:['+1,000 ft elevation','+10 °C temperature','+40% humidity'],ans:()=>{const b=calc(BASE).DAx,d=[calc({...BASE,e:6000}).DAx-b,calc({...BASE,t:25}).DAx-b,calc({...BASE,h:70}).DAx-b];return d.indexOf(Math.min(...d));},why:'Humidity is real but small next to temperature and elevation.'},
    {id:'s5c',type:'text',p:'Conclusion: rank the four variables from biggest to smallest effect, and explain the physics behind your ranking.'}]},
- {id:'sx',tab:'Situations',title:'Flight situations: go or no-go?',live:KEYS,rec:null,set:null,
+ {id:'sx',tab:'Situations',title:'Final challenge: go or no-go?',live:KEYS,rec:null,set:null,
   modeText:'',goal:'Now you make the call, starting at home. These situations use real Front Range and mountain airports with their real elevations and runway lengths. The lab puts a 50-ft obstacle at the end of each runway. This flight school\'s rule: the distance to clear 50 ft, plus 50% for safety, must fit on the runway. The "Runway needed +50% margin" readout shows that number.',
   items:[
    {step:'Situation A: Centennial (KAPA), summer afternoon'},
@@ -447,10 +484,14 @@ try{const o=JSON.parse(localStorage.getItem('da-lab-v2')||'{}');A=o.A||{};D=o.D|
 const save=()=>{try{localStorage.setItem('da-lab-v2',JSON.stringify({A,D,TAB}));}catch(e){}};
 
 /* ---------- render activity ---------- */
-$('tabs').innerHTML=STATIONS.map(s=>`<button role="tab" id="tab-${s.id}" data-tab="${s.id}" aria-selected="false">${esc(s.tab)}</button>`).join('');
+const SHORT={s1:'Elevation',s2:'Pressure',s3:'Temperature',s4:'Humidity',s5:'Compare',sx:'Situations'};
+const pageOf=s=>s.id==='sx'?'situations':'activity-'+(STATIONS.indexOf(s)+1);
+const PAGES=[{h:'play',label:'Play'},...STATIONS.map((s,i)=>({h:pageOf(s),label:s.id==='sx'?'Situations':`${i+1}. ${SHORT[s.id]}`,st:s})),{h:'results',label:'Results'}];
+const labelOf=h=>(PAGES.find(p=>p.h===h)||{}).label||'';
+let CUR=PAGES[0];
 let qn=0;
 $('panels').innerHTML=STATIONS.map(s=>{
-  const start=s.set?`<button class="start" data-start="${s.id}">Start this station in the lab</button>`:'';
+  const start='';
   let stepN=0;
   const body=s.items.map(it=>{
     if(it.step)return`<div class="step">${esc(it.step)}</div>`;
@@ -469,21 +510,38 @@ $('panels').innerHTML=STATIONS.map(s=>{
     if(it.type==='text')inp=`<textarea id="${it.id}-in" aria-label="Written answer"></textarea>`;
     return`${head}<div class="q" id="${it.id}"><div class="hd"><span class="n">${it.type==='predict'?'Prediction':it.type==='text'?'Write':'Question'} ${qn}</span><span>${loads}</span></div><p>${esc(it.p)}</p>${inp}<div class="fb" id="${it.id}-fb" aria-live="polite"></div></div>`;
   }).join('');
-  return`<div class="pnl" role="tabpanel" id="pnl-${s.id}" aria-labelledby="tab-${s.id}" hidden><h2>${esc(s.title)}</h2><p class="goal">${esc(s.goal)}</p>${start}${body}</div>`;
+  const i=STATIONS.indexOf(s),pv=i===0?'play':pageOf(STATIONS[i-1]),nx=i===STATIONS.length-1?'results':pageOf(STATIONS[i+1]);
+  return`<div class="pnl" id="pnl-${s.id}" hidden>${body}<div class="pager"><button data-go="${pv}">Back: ${esc(pv==='play'?'Play':labelOf(pv))}</button><button class="nx" data-go="${nx}">Next: ${esc(nx==='results'?'Results':labelOf(nx))}</button></div></div>`;
 }).join('');
 
-function showTab(id){
-  TAB=id;save();
-  STATIONS.forEach(s=>{$('pnl-'+s.id).hidden=s.id!==id;$('tab-'+s.id).setAttribute('aria-selected',s.id===id);});
-  const s=STATIONS.find(s=>s.id===id);if(s.rec){renderData(s);}
-}
-function startStation(s){
+const DEF_T='Density Altitude Flight Lab',DEF_S='Play with every control and press Take off to see what happens. When you are ready, pick an activity below.';
+function startStation(s,scroll){
   MODE={kind:'station',st:s};
   S={...S,...s.set};if(s.isa)S.t=std(S.e,S.a);
-  renderMode();syncInputs();update();toTop();
+  renderMode();syncInputs();update();if(scroll)toTop();
 }
+function route(){
+  const h=(location.hash||'').slice(1);CUR=PAGES.find(p=>p.h===h)||PAGES[0];
+  $('top').hidden=CUR.h==='results';$('home').hidden=CUR.h!=='play';$('actSec').hidden=!CUR.st;$('resSec').hidden=CUR.h!=='results';
+  STATIONS.forEach(s=>$('pnl-'+s.id).hidden=s!==CUR.st);
+  const st=CUR.st;
+  $('simT').textContent=st?st.title:DEF_T;$('simS').textContent=st?st.goal:DEF_S;
+  if(st&&st.set){if(!(MODE.kind==='station'&&MODE.st===st))startStation(st,false);}
+  else if(MODE.kind!=='free'){MODE={kind:'free'};renderMode();syncInputs();update();}
+  else renderMode();
+  if(st&&st.rec)renderData(st);
+  markTabs();window.scrollTo(0,0);
+  if(CUR.h!=='results')requestAnimationFrame(()=>draw(0));
+}
+function go(h){if(location.hash.slice(1)===h)route();else location.hash=h;}
+window.addEventListener('hashchange',route);
 function stationDone(s){return s.items.filter(i=>i.id&&i.type!=='text').every(i=>A[i.id]&&(A[i.id].ok||A[i.id].locked));}
-function markTabs(){STATIONS.forEach(s=>{const b=$('tab-'+s.id);b.innerHTML=esc(s.tab)+(stationDone(s)?'<span class="dot" title="Done"></span>':'');});}
+function markTabs(){
+  const done=p=>p.st&&stationDone(p.st)?'<span class="dot" title="Done"></span>':'';
+  $('nav').innerHTML=PAGES.map(p=>`<button data-go="${p.h}"${p===CUR?' aria-current="page"':''}>${esc(p.label)}${done(p)}</button>`).join('');
+  const c=$('nav').querySelector('[aria-current]');if(c&&c.scrollIntoView)c.scrollIntoView({inline:'center',block:'nearest'});
+  $('cards').innerHTML=PAGES.filter(p=>p.st).map((p,i)=>`<button class="card" data-go="${p.h}"><span class="k">${p.st.id==='sx'?'Final challenge':'Activity '+(i+1)}${done(p)}</span><span class="t">${esc(p.st.id==='sx'?'Flight situations':SHORT[p.st.id])}</span><span class="g">${esc(p.st.goal.split('. ')[0])}.</span></button>`).join('');
+}
 
 /* data recording */
 function updRec(){const st=MODE.kind==='station'?MODE.st:null;if(st&&st.rec){const n=(D[st.id]||[]).length;$('rec').textContent=`Record data point (${n})`;}}
@@ -560,7 +618,7 @@ function score(){
 
 document.addEventListener('click',ev=>{
   const t=ev.target;
-  const tb=t.closest('[data-tab]');if(tb){showTab(tb.dataset.tab);return;}
+  const gb=t.closest('[data-go]');if(gb){go(gb.dataset.go);return;}
   const sb=t.closest('[data-start]');if(sb){startStation(STATIONS.find(s=>s.id===sb.dataset.start));return;}
   const lb=t.closest('[data-load]');if(lb){const it=find(lb.dataset.load);const L=it.loads||[['',it.sc]];const sc=L[+lb.dataset.li][1];
     if(MODE.kind==='station'&&MODE.st===it.st&&it.st.live===KEYS)S={...S,...sc},syncInputs(),update(),toTop();else loadFree(sc);return;}
@@ -597,7 +655,7 @@ $('clear').addEventListener('click',()=>{
   A={};D={};TAB='s1';save();location.reload();
 });
 
-renderMode();syncInputs();update();showTab(STATIONS.some(s=>s.id===TAB)?TAB:'s1');score();markTabs();
+renderMode();syncInputs();update();route();score();
 }
 </script>
 </body>
