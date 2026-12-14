@@ -54,14 +54,15 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .play{display:grid;gap:10px}
 .fig{position:relative;min-height:440px;border-radius:14px;overflow:hidden;background:#8cc8f0;border:1px solid var(--pb)}
 .fig>canvas{position:absolute;inset:0;width:100%;height:100%}
-.sample{position:absolute;left:12px;top:12px;width:min(190px,40%);background:rgba(255,255,255,.93);border:2px solid #45505b;border-radius:12px;padding:6px 8px 8px;color:#1b232b;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+#fg{pointer-events:none;z-index:1}
+.sample{position:absolute;right:12px;bottom:26%;width:min(190px,40%);background:rgba(255,255,255,.93);border:2px solid #45505b;border-radius:12px;padding:6px 8px 8px;color:#1b232b;box-shadow:0 2px 8px rgba(0,0,0,.15)}
 .sample .tt{font-weight:700;font-size:14px}
-.sample .box{position:relative;aspect-ratio:1;margin:4px 0;background:#fbfdff;border:1px solid #9aa7b3;border-radius:6px;overflow:hidden}
+.sample .box{position:relative;aspect-ratio:1;margin:4px 0 0;background:#fbfdff;border:1px solid #9aa7b3;border-radius:6px;overflow:hidden}
 .sample canvas{position:absolute;inset:0;width:100%;height:100%}
 .legend{display:flex;gap:4px 8px;flex-wrap:wrap;font-size:12px;line-height:1.3}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:3px;vertical-align:-1px;border:1px solid rgba(0,0,0,.35)}
-.sample .cnt{font-size:12px;margin-top:3px;font-variant-numeric:tabular-nums}
-.readout{position:absolute;right:12px;top:12px;background:rgba(255,255,255,.94);border:2px solid #45505b;border-radius:12px;padding:6px 12px;color:#1b232b;text-align:right;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.sample .cnt{font-size:12px;margin:2px 0 0;font-variant-numeric:tabular-nums}
+.readout{position:absolute;left:12px;top:12px;z-index:2;background:rgba(255,255,255,.94);border:2px solid #45505b;border-radius:12px;padding:6px 12px;color:#1b232b;text-align:left;box-shadow:0 2px 8px rgba(0,0,0,.15)}
 .readout small{display:block;font-size:13px;font-weight:600;color:#4a5560}
 .readout b{font-family:"Barlow Condensed";font-size:30px;line-height:1.05;font-variant-numeric:tabular-nums;white-space:nowrap}
 .tbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--pan);border:1px solid var(--pb);border-radius:12px;padding:8px 12px}
@@ -130,9 +131,10 @@ input[type=range]{width:100%;accent-color:var(--sky);height:28px;margin:0}
 <div class="stage">
   <div class="play">
     <div class="fig" id="fig"><canvas id="cv" aria-label="Side view of an airplane taking off down a runway toward 50-foot trees"></canvas>
-      <div class="sample" id="sample"><div class="tt">Air sample</div><div class="box"><canvas id="mol" aria-label="Air molecules in a sample box"></canvas></div>
+      <div class="sample" id="sample"><div class="tt">Air sample</div>
         <div class="legend"><span><i style="background:#3b7ddd"></i>N₂</span><span><i style="background:#e03e3e"></i>O₂</span><span><i style="background:#c9f0ff"></i>H₂O</span></div>
-        <div class="cnt" id="molN"></div></div>
+        <div class="cnt" id="molN"></div><div class="box"><canvas id="mol" aria-label="Air molecules in a sample box"></canvas></div></div>
+      <canvas id="fg" aria-hidden="true"></canvas>
       <div class="readout" id="readout"><small>Density altitude</small><b id="roDA"></b></div>
     </div>
     <div class="tbar">
@@ -443,7 +445,7 @@ function reconcileMol(){
   for(const k in tgt){let have=MOL.filter(p=>p.k===k);
     while(have.length>tgt[k]){const p=have.pop();MOL.splice(MOL.indexOf(p),1);}
     for(let i=have.length;i<tgt[k];i++){const a=Math.random()*6.283;MOL.push({k,x:Math.random(),y:Math.random(),vx:Math.cos(a),vy:Math.sin(a)});}}
-  $('molN').textContent=`${MOL.length} molecules (sea level, standard day: 60)`;
+  $('molN').textContent=`${MOL.length} molecules (sea level: 60)`;
   if(!molRAF)drawMol(0);
 }
 function drawMol(dt){
@@ -466,7 +468,7 @@ function startMol(){
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)startMol();});
 
 /* ---------- scene ---------- */
-const cv=$('cv'),cx=cv.getContext('2d');
+const cv=$('cv'),fg=$('fg'),BG=cv.getContext('2d'),FG=fg.getContext('2d');let cx=BG;
 let TR=[],SPEED=1;const TRC=['#7048e8','#d6336c','#0c8599'];
 function mix(a,b,f){const p=s=>[1,3,5].map(i=>parseInt(s.slice(i,i+2),16));const A=p(a),B=p(b);return`rgb(${A.map((v,i)=>Math.round(v+(B[i]-v)*f)).join(',')})`;}
 function plane(x,y,ang,s){
@@ -492,8 +494,8 @@ function arrow(x,y,dx,dy,c,t){
 function trajOf(m){const sl=Math.max(0,m.roc)/(m.tas*101.3);return x=>x<=m.gr?0:x<=m.obst?50*(x-m.gr)/(m.obst-m.gr):50+(x-m.obst)*sl;}
 function draw(p){
   const W=cv.clientWidth,H=cv.clientHeight,d=devicePixelRatio||1;
-  if(cv.width!==W*d||cv.height!==H*d){cv.width=W*d;cv.height=H*d;}
-  cx.setTransform(d,0,0,d,0,0);
+  for(const c of [cv,fg])if(c.width!==W*d||c.height!==H*d){c.width=W*d;c.height=H*d;}
+  cx=BG;BG.setTransform(d,0,0,d,0,0);FG.setTransform(d,0,0,d,0,0);FG.clearRect(0,0,W,H);
   if(!M)return{};
   const heat=Math.max(0,Math.min(1,(S.t+10)/50)),hum=S.h/100;
   const g=cx.createLinearGradient(0,0,0,H);
@@ -509,7 +511,6 @@ function draw(p){
   const ftY=(H*0.18)/50,Y=h=>gy-6-h*ftY;
   cx.fillStyle='#4a5058';cx.fillRect(X(0),gy-6,S.r*sx,12);
   cx.strokeStyle='#f3f3f3';cx.lineWidth=1;cx.setLineDash([10,10]);cx.beginPath();cx.moveTo(X(0)+8,gy);cx.lineTo(X(S.r)-8,gy);cx.stroke();cx.setLineDash([]);
-  for(let i=0;i<5;i++){const tx=X(S.r)+10+i*13,th=50*ftY;cx.fillStyle='#2f6a2c';cx.beginPath();cx.moveTo(tx,gy-th-6);cx.lineTo(tx-9,gy-6);cx.lineTo(tx+9,gy-6);cx.fill();cx.fillStyle='#5a3d22';cx.fillRect(tx-1.5,gy-6,3,6);}
   cx.font='600 12px Barlow,sans-serif';cx.textBaseline='top';
   // earlier flight paths
   if(SHOW.traces)TR.forEach((t,i)=>{
@@ -522,6 +523,8 @@ function draw(p){
   const lbl=(fx,t,row,c)=>{const x=X(fx);cx.strokeStyle=c;cx.lineWidth=2;cx.beginPath();cx.moveTo(x,gy+7);cx.lineTo(x,gy+14+row*17);cx.stroke();const w=cx.measureText(t).width;const tx=Math.min(Math.max(x-w/2,4),W-w-4);cx.fillStyle='rgba(255,255,255,.92)';cx.fillRect(tx-4,gy+14+row*17,w+8,16);cx.fillStyle='#1b232b';cx.fillText(t,tx,gy+16+row*17);};
   if(SHOW.labels&&W>420){lbl(Math.min(M.gr,L*0.98),'Liftoff '+fmt(M.gr)+' ft',0,'#e8890c');lbl(Math.min(M.obst,L*0.98),'50 ft at '+fmt(M.obst)+' ft',1,'#d6336c');lbl(S.r,'Runway end '+fmt(S.r)+' ft',2,'#4a5058');}
   cx.lineWidth=1;
+  cx=FG;
+  for(let i=0;i<5;i++){const tx=X(S.r)+10+i*13,th=50*ftY;cx.fillStyle='#2f6a2c';cx.beginPath();cx.moveTo(tx,gy-th-6);cx.lineTo(tx-9,gy-6);cx.lineTo(tx+9,gy-6);cx.fill();cx.fillStyle='#5a3d22';cx.fillRect(tx-1.5,gy-6,3,6);}
   const f=trajOf(M),sl=Math.max(0,M.roc)/(M.tas*101.3);
   let x=p,stop=null;
   if(M.verdict!=='clear'&&x>=S.r){x=S.r;stop=M.verdict;}
@@ -535,6 +538,7 @@ function draw(p){
     arrow(px+20*ps,py,Lw*1.1*M.pwr,0,'#e8590c','Thrust');
   }
   if(stop){cx.font='700 18px "Barlow Condensed",sans-serif';const t=stop==='runway'?'Out of runway':'Did not clear the trees';const w=cx.measureText(t).width;const bx=Math.max(8,Math.min(px-w/2-8,W-w-20));cx.fillStyle='rgba(214,69,69,.94)';cx.fillRect(bx,py-70,w+16,24);cx.fillStyle='#fff';cx.textBaseline='top';cx.fillText(t,bx+8,py-66);}
+  cx=BG;
   return{stop,L};
 }
 function addTrace(){
